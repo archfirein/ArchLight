@@ -13,6 +13,7 @@ namespace ArchLight
         public int Brightness = 90;
         public bool AutoStart = false;
         public bool MinimizeToTray = true;
+        public bool AllDisplays;
         public string Language = "tr";
         public int ScheduleMode = 0;
         public string CityName = "İstanbul (Türkiye)";
@@ -62,6 +63,7 @@ namespace ArchLight
                     writer.WriteLine("Brightness=" + Brightness.ToString(CultureInfo.InvariantCulture));
                     writer.WriteLine("AutoStart=" + AutoStart);
                     writer.WriteLine("MinimizeToTray=" + MinimizeToTray);
+                    writer.WriteLine("AllDisplays=" + AllDisplays);
                     writer.WriteLine("Language=" + Language);
                     writer.WriteLine("ScheduleMode=" + ScheduleMode.ToString(CultureInfo.InvariantCulture));
                     writer.WriteLine("CityName=" + CityName);
@@ -145,6 +147,9 @@ namespace ArchLight
                         case "MinimizeToTray":
                             if (bool.TryParse(value, out booleanValue))
                             { settings.MinimizeToTray = booleanValue; validFields |= 16; }
+                            break;
+                        case "AllDisplays":
+                            if (bool.TryParse(value, out booleanValue))settings.AllDisplays=booleanValue;
                             break;
                         case "Language":
                             if (Array.IndexOf(new[] { "tr", "en", "es", "fr", "zh", "ja", "ko" }, value) >= 0)

@@ -133,9 +133,10 @@ namespace ArchLight
             foreach(Control drag in new Control[]{header,_lblTitle,_picLogo}){Point mouse=Point.Empty,origin=Point.Empty;bool moving=false;drag.MouseDown+=delegate(object sender,MouseEventArgs e){if(e.Button!=MouseButtons.Left)return;mouse=Cursor.Position;origin=Location;moving=true;drag.Capture=true;};drag.MouseMove+=delegate{if(moving&&drag.Capture){Point now=Cursor.Position;Location=new Point(origin.X+now.X-mouse.X,origin.Y+now.Y-mouse.Y);}};drag.MouseUp+=delegate{moving=false;drag.Capture=false;};drag.MouseCaptureChanged+=delegate{if(!drag.Capture)moving=false;};}
             RefreshThemeNames();
             _cardToggle.SetBounds(20,94,792,110);_btnToggle.SetBounds(18,14,756,44);
-            _cardsBelowToggle[0].Size=new Size(386,260);_cardsBelowToggle[1].Size=new Size(386,260);_cardsBelowToggle[2].Size=new Size(792,100);
+            _cardsBelowToggle[0].Size=new Size(386,260);_cardsBelowToggle[1].Size=new Size(386,260);_cardsBelowToggle[2].Size=new Size(792,128);
             _chkAutoStart.SetBounds(18,15,300,25);_chkMinimizeTray.SetBounds(18,49,320,25);_chkMinimizeTray.MaximumSize=new Size(350,0);
-            _btnExitApp.SetBounds(590,20,184,38);_lblFooter.SetBounds(370,65,404,22);_lblFooter.Text="ARCHLIGHT / DISPLAY COMFORT / 0.5.4";
+            _chkAllDisplays.SetBounds(18,83,350,24);_lblDisplayStatus.SetBounds(375,64,399,25);
+            _btnExitApp.SetBounds(590,20,184,38);_lblFooter.SetBounds(370,92,404,22);_lblFooter.Text="ARCHLIGHT / DISPLAY COMFORT / 0.5.6";
             _modernReady=true;ApplyThemeColors();ResumeLayout();LayoutToggleStatus();
         }
         void PaintTheme(Control parent)

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.6 — 2026-11-28
+
+- Added an all-displays setting with automatic detection and verified per-display filtering.
+- Added individual restoration of the original gamma curves when the filter is turned off or a display is deselected.
+- Moved display driver calls off the main UI thread and added a display verification count.
+
 ## 0.5.4 — 2026-10-25
 
 - Removed the permanently accented theme-selector border; both selectors are neutral while idle and highlighted while open or keyboard-focused.

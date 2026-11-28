@@ -2,7 +2,7 @@
 
 A lightweight Windows night-light utility with adjustable screen color temperature, brightness controls, automatic scheduling, and a customizable interface.
 
-## Download ArchLight 0.5.4
+## Download ArchLight
 
 Download the package for your Windows architecture from [Releases](https://github.com/archfirein/ArchLight/releases/latest).
 
@@ -18,6 +18,7 @@ Check **Settings > System > About > System type** if you are unsure which packag
 
 - Adjust color temperature from **1800 K to 6500 K**.
 - Adjust screen brightness from **25% to 100%** using software controls.
+- Apply the filter to the primary display or to every connected extended display with **Apply filter to all displays**. The settings card reports how many selected displays verified the filter.
 - Toggle the filter with the night-mode button or **Ctrl+Alt+N**.
 - Choose manual operation, custom hours, or sunrise/sunset scheduling based on your selected location.
 - Choose from five saved interface themes: **Yellow, White, Red, Blue, and Black**.
@@ -36,6 +37,8 @@ Interface themes change the application's appearance; color temperature and brig
 5. Choose manual operation or configure your location/custom hours for scheduling.
 6. Use **Ctrl+Alt+N** to quickly toggle the filter.
 
+In ArchLight 0.5.6, select **Apply filter to all displays** in the settings card to include all connected extended displays. Leave it unchecked for the primary display only. ArchLight saves each supported display's existing gamma curve before changing it and restores that curve when the filter is disabled or the display is removed from the selected scope. Additional displays are picked up automatically when connected.
+
 Use the application's **Exit** command to fully stop it before replacing its files. A portable package does not require installation, but preferences are still stored in your Windows user profile.
 
 ## Settings and existing installations
@@ -44,7 +47,7 @@ The application is named **ArchLight**. For compatibility with earlier ArcLight 
 
 ## About this publication
 
-Version **0.5.2** was the first publication in this recreated repository; **0.5.4** fixes startup and uninstall behavior. The existing version number is retained so installed copies and release packages remain consistent. It includes the refreshed five-theme interface, localized selectors, a single integrated title/header, and the fix for the disposed dropdown-menu error that previously prevented theme or language changes.
+Version **0.5.6** adds verified per-display filtering, automatic detection of display changes, and separate profile restoration. Existing configurations continue to target the primary display until the new option is enabled.
 
 ## Verification and limitations
 
@@ -56,7 +59,7 @@ Get-FileHash .\ArchLight-Installer.win-x64.exe -Algorithm SHA256
 
 Package validation checks architecture headers and verifies that each installer contains the same application as its matching portable ZIP. Dropdown tests cover repeated selection and dismissal; integration checks cover all 35 language/theme combinations with isolated settings.
 
-**x86 and ARM64 have not been tested on physical target hardware.** Exclusive fullscreen games, HDR, display-mode changes, and other color-management tools can override Windows gamma settings. Brief changes in screen color may occur when switching applications or display modes. The filter is not a medical treatment.
+The multi-display tests use a simulated display driver. Physical multi-monitor arrangements and ARM64 hardware require separate validation. Mirrored displays can share a Windows output. A display driver can reject gamma updates, and HDR, fullscreen games or other color tools may override them. ArchLight reports the number of outputs whose requested filter could be verified.
 
 ## Build from source
 
@@ -69,6 +72,7 @@ Run `build-release.ps1` in Windows PowerShell. The script uses Roslyn 4.8.0, dow
 To use an existing compiler, add `-Compiler C:\path\to\csc.exe`.
 
 - `Program.cs`: application behavior, scheduling, and display filter logic.
+- `DisplayGamma.cs`: monitor detection, gamma verification and per-display restoration.
 - `ModernUI.cs`: themed controls and interface presentation.
 - `Settings.cs`: configuration persistence and recovery.
 - `Installer.cs`: Windows installer.

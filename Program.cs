@@ -13,8 +13,8 @@ using Microsoft.Win32;
 
 [assembly: CompilationRelaxations(8)]
 [assembly: RuntimeCompatibility(WrapNonExceptionThrows = true)]
-[assembly: AssemblyVersion("0.5.4.0")]
-[assembly: AssemblyFileVersion("0.5.4.0")]
+[assembly: AssemblyVersion("0.5.6.0")]
+[assembly: AssemblyFileVersion("0.5.6.0")]
 namespace ArchLight
 {
 	public static class GammaController
@@ -31,209 +31,33 @@ namespace ArchLight
 			public ushort[] Blue;
 		}
 
-		private static RAMP? _originalRamp = null;
-        internal static RAMP? ExpectedRamp;
-        private static DateTime _nextRecovery = DateTime.MinValue;
-        private static int _recoveryFailures;
-
-        internal static bool RampsMatch(RAMP a, RAMP b)
+		internal static bool RampsMatch(RAMP a,RAMP b)
         {
-            if (a.Red == null || a.Green == null || a.Blue == null || b.Red == null || b.Green == null || b.Blue == null) return false;
-            if (a.Red.Length != 256 || a.Green.Length != 256 || a.Blue.Length != 256 || b.Red.Length != 256 || b.Green.Length != 256 || b.Blue.Length != 256) return false;
-            for (int i = 0; i < 256; i++)
-                if (Math.Abs((int)a.Red[i] - b.Red[i]) > 256 || Math.Abs((int)a.Green[i] - b.Green[i]) > 256 || Math.Abs((int)a.Blue[i] - b.Blue[i]) > 256) return false;
+            if(a.Red==null || a.Green==null || a.Blue==null || b.Red==null || b.Green==null || b.Blue==null)return false;
+            if(a.Red.Length!=256 || a.Green.Length!=256 || a.Blue.Length!=256 || b.Red.Length!=256 || b.Green.Length!=256 || b.Blue.Length!=256)return false;
+            for(int i=0;i<256;i++)
+                if(Math.Abs((int)a.Red[i]-b.Red[i])>256 || Math.Abs((int)a.Green[i]-b.Green[i])>256 || Math.Abs((int)a.Blue[i]-b.Blue[i])>256)return false;
             return true;
         }
 
-        private static RAMP? ReadRamp()
+        internal static RAMP BuildRamp(int kelvin,int brightness)
         {
-            IntPtr dc = GetDC(IntPtr.Zero);
-            if (dc == IntPtr.Zero) return null;
-            try
+            kelvin=Math.Max(1800,Math.Min(6500,kelvin));
+            double scale=Math.Max(25,Math.Min(100,brightness))/100.0;
+            double red,green,blue;
+            KelvinToRgb(kelvin,out red,out green,out blue);
+            var result=new RAMP { Red=new ushort[256],Green=new ushort[256],Blue=new ushort[256] };
+            for(int i=0;i<256;i++)
             {
-                RAMP ramp = new RAMP { Red = new ushort[256], Green = new ushort[256], Blue = new ushort[256] };
-                return GetDeviceGammaRamp(dc, ref ramp) ? (RAMP?)ramp : null;
+                double level=i*256.0*scale;
+                result.Red[i]=(ushort)(level*red);
+                result.Green[i]=(ushort)(level*green);
+                result.Blue[i]=(ushort)(level*blue);
             }
-            finally { ReleaseDC(IntPtr.Zero, dc); }
+            return result;
         }
 
-        private static bool WriteRamp(RAMP ramp)
-        {
-            IntPtr dc = GetDC(IntPtr.Zero);
-            if (dc == IntPtr.Zero) return false;
-            try { return SetDeviceGammaRamp(dc, ref ramp); }
-            finally { ReleaseDC(IntPtr.Zero, dc); }
-        }
-
-        public static void EnsureApplied()
-        {
-            try { Recover(ReadRamp, WriteRamp, DateTime.UtcNow); }
-            catch { } // A driver transition must not terminate the UI message loop.
-        }
-
-        internal static bool Recover(Func<RAMP?> read, Func<RAMP, bool> write, DateTime now)
-        {
-            if (!ExpectedRamp.HasValue || now < _nextRecovery) return false;
-            RAMP desired = ExpectedRamp.Value;
-            RAMP? actual = read();
-            if (actual.HasValue && RampsMatch(actual.Value, desired))
-            {
-                _recoveryFailures = 0;
-                return false;
-            }
-            // Only rewrite on a measured mismatch; unavailable displays are retried later.
-            bool restored = false;
-            if (actual.HasValue && write(desired))
-            {
-                RAMP? verified = read();
-                restored = verified.HasValue && RampsMatch(verified.Value, desired);
-            }
-            _recoveryFailures = restored ? 0 : Math.Min(4, _recoveryFailures + 1);
-            _nextRecovery = now.AddMilliseconds(restored ? 500 : 500 * (1 << _recoveryFailures));
-            return restored;
-        }
-
-        internal static void SetExpected(RAMP ramp)
-        {
-            ExpectedRamp = ramp;
-            _nextRecovery = DateTime.MinValue;
-            _recoveryFailures = 0;
-        }
-
-		[DllImport("gdi32.dll")]
-		public static extern bool SetDeviceGammaRamp(IntPtr hdc, ref RAMP lpRamp);
-
-		[DllImport("gdi32.dll")]
-		public static extern bool GetDeviceGammaRamp(IntPtr hdc, ref RAMP lpRamp);
-
-		[DllImport("user32.dll")]
-		public static extern IntPtr GetDC(IntPtr hWnd);
-
-		[DllImport("user32.dll")]
-		public static extern int ReleaseDC(IntPtr hWnd, IntPtr hDC);
-
-		public static void SaveOriginal()
-		{
-			try
-			{
-				IntPtr dC = GetDC(IntPtr.Zero);
-				if (!(dC != IntPtr.Zero))
-				{
-					return;
-				}
-				try
-				{
-					RAMP lpRamp = new RAMP
-					{
-						Red = new ushort[256],
-						Green = new ushort[256],
-						Blue = new ushort[256]
-					};
-					if (GetDeviceGammaRamp(dC, ref lpRamp))
-					{
-						_originalRamp = lpRamp;
-					}
-				}
-				finally
-				{
-					ReleaseDC(IntPtr.Zero, dC);
-				}
-			}
-			catch
-			{
-			}
-		}
-
-		public static void SetColorTemperatureAndBrightness(int kelvin, int brightnessPercent)
-		{
-			try
-			{
-				kelvin = Math.Max(1200, Math.Min(6500, kelvin));
-				brightnessPercent = Math.Max(20, Math.Min(100, brightnessPercent));
-				double r;
-				double g;
-				double b;
-				KelvinToRgb(kelvin, out r, out g, out b);
-				double num = (double)brightnessPercent / 100.0;
-				r *= num;
-				g *= num;
-				b *= num;
-				RAMP lpRamp = new RAMP
-				{
-					Red = new ushort[256],
-					Green = new ushort[256],
-					Blue = new ushort[256]
-				};
-				for (int i = 0; i < 256; i++)
-				{
-					double num2 = (double)i * 256.0;
-					lpRamp.Red[i] = (ushort)Math.Max(0, Math.Min(65535, (int)(num2 * r)));
-					lpRamp.Green[i] = (ushort)Math.Max(0, Math.Min(65535, (int)(num2 * g)));
-					lpRamp.Blue[i] = (ushort)Math.Max(0, Math.Min(65535, (int)(num2 * b)));
-				}
-                SetExpected(lpRamp);
-				IntPtr dC = GetDC(IntPtr.Zero);
-				if (dC != IntPtr.Zero)
-				{
-					try
-					{
-						SetDeviceGammaRamp(dC, ref lpRamp);
-						return;
-					}
-					finally
-					{
-						ReleaseDC(IntPtr.Zero, dC);
-					}
-				}
-			}
-			catch
-			{
-			}
-		}
-
-		public static void RestoreDefault()
-		{
-			try
-			{
-				IntPtr dC = GetDC(IntPtr.Zero);
-				if (!(dC != IntPtr.Zero))
-				{
-					return;
-				}
-				try
-				{
-					if (_originalRamp.HasValue)
-					{
-						RAMP lpRamp = _originalRamp.Value;
-						SetDeviceGammaRamp(dC, ref lpRamp);
-						return;
-					}
-					RAMP lpRamp2 = new RAMP
-					{
-						Red = new ushort[256],
-						Green = new ushort[256],
-						Blue = new ushort[256]
-					};
-					for (int i = 0; i < 256; i++)
-					{
-						ushort num = (ushort)(i * 256);
-						lpRamp2.Red[i] = num;
-						lpRamp2.Green[i] = num;
-						lpRamp2.Blue[i] = num;
-					}
-					SetDeviceGammaRamp(dC, ref lpRamp2);
-				}
-				finally
-				{
-					ReleaseDC(IntPtr.Zero, dC);
-				}
-			}
-			catch
-			{
-			}
-		}
-
-		private static void KelvinToRgb(int kelvin, out double r, out double g, out double b)
+        private static void KelvinToRgb(int kelvin, out double r, out double g, out double b)
 		{
 			double num = (double)kelvin / 100.0;
 			double val;
@@ -600,6 +424,23 @@ namespace ArchLight
 			}
 		};
 
+		static Loc()
+		{
+			AddDisplayLabels("tr", "Filtreyi tüm ekranlara uygula", "{0}/{1} ekran doğrulandı", "Ekran doğrulanamadı", "{0} ekranın renk ayarı geri yüklenemedi");
+			AddDisplayLabels("en", "Apply filter to all displays", "{0}/{1} displays verified", "No display verified", "Could not restore {0} display(s)");
+			AddDisplayLabels("es", "Aplicar el filtro a todas las pantallas", "{0}/{1} pantallas verificadas", "Ninguna pantalla verificada", "No se pudieron restaurar {0} pantallas");
+			AddDisplayLabels("fr", "Appliquer le filtre à tous les écrans", "{0}/{1} écrans vérifiés", "Aucun écran vérifié", "Impossible de rétablir {0} écran(s)");
+			AddDisplayLabels("zh", "将滤镜应用到所有屏幕", "已验证 {0}/{1} 个屏幕", "未验证任何屏幕", "无法恢复 {0} 个屏幕");
+			AddDisplayLabels("ja", "すべての画面にフィルターを適用", "{0}/{1} 台の画面で確認済み", "確認できた画面がありません", "{0} 台の画面を復元できませんでした");
+			AddDisplayLabels("ko", "모든 화면에 필터 적용", "화면 {0}/{1}개 확인됨", "확인된 화면 없음", "화면 {0}개의 색상을 복원하지 못했습니다");
+		}
+		private static void AddDisplayLabels(string language,string option,string verified,string missing,string restore)
+		{
+			_dict[language].Add("AllDisplays",option);
+			_dict[language].Add("DisplayVerified",verified);
+			_dict[language].Add("DisplayMissing",missing);
+			_dict[language].Add("DisplayRestorePending",restore);
+		}
 		public static string T(string key)
 		{
 			if (_dict.ContainsKey(CurrentLang) && _dict[CurrentLang].ContainsKey(key))
@@ -743,7 +584,8 @@ namespace ArchLight
 		private ContextMenuStrip _trayMenu;
 
 		private System.Windows.Forms.Timer _scheduleTimer;
-        private System.Windows.Forms.Timer _gammaRecoveryTimer;
+        private System.Windows.Forms.Timer _displayStatusTimer;
+        private readonly DisplayGammaWorker _displayGamma = new DisplayGammaWorker();
 
 		private System.Windows.Forms.Timer _saveDebounceTimer;
 
@@ -848,6 +690,8 @@ namespace ArchLight
 		private CheckBox _chkAutoStart;
 
 		private CheckBox _chkMinimizeTray;
+		private CheckBox _chkAllDisplays;
+		private Label _lblDisplayStatus;
 
 		private Button _btnExitApp;
 
@@ -890,16 +734,15 @@ namespace ArchLight
 		{
 			_settings = Settings.Load();
 			Loc.CurrentLang = _settings.Language;
-			GammaController.SaveOriginal();
 			base.Icon = CreateAppIcon();
 			SetupDebounceTimer();
 			SetupFadeTimer();
 			InitializeUI();
 			SetupTrayIcon();
 			SetupTimer();
-            _gammaRecoveryTimer = new System.Windows.Forms.Timer { Interval = 500 };
-            _gammaRecoveryTimer.Tick += delegate { if (!_isExiting && _settings.IsEnabled && (_fadeTimer == null || !_fadeTimer.Enabled)) GammaController.EnsureApplied(); };
-            _gammaRecoveryTimer.Start();
+            _displayStatusTimer = new System.Windows.Forms.Timer { Interval = 350 };
+            _displayStatusTimer.Tick += delegate { UpdateDisplayStatus(); };
+            _displayStatusTimer.Start();
 			SetupSystemEvents();
 			CheckScheduleAndApply(true);
 		}
@@ -1026,13 +869,13 @@ namespace ArchLight
 					_currentK = _targetK;
 					_currentB = _targetB;
 					_fadeTimer.Stop();
-					GammaController.SetColorTemperatureAndBrightness((int)_currentK, (int)_currentB);
+					ApplyDisplayFilter();
 				}
 				else
 				{
 					_currentK += num * 0.28;
 					_currentB += num2 * 0.28;
-					GammaController.SetColorTemperatureAndBrightness((int)_currentK, (int)_currentB);
+					ApplyDisplayFilter();
 				}
 			};
 		}
@@ -1526,6 +1369,17 @@ namespace ArchLight
 				_settings.Save();
 			};
 			panel6.Controls.Add(_chkMinimizeTray);
+			_chkAllDisplays = new CheckBox {
+				Text=Loc.T("AllDisplays"), Checked=_settings.AllDisplays, Font=new Font("Segoe UI",9f), Cursor=Cursors.Hand
+			};
+			_chkAllDisplays.CheckedChanged += delegate {
+				_settings.AllDisplays=_chkAllDisplays.Checked;
+				ApplyCurrentSettingsImmediate(false);
+				_settings.Save();
+			};
+			panel6.Controls.Add(_chkAllDisplays);
+			_lblDisplayStatus = new Label { TextAlign=ContentAlignment.MiddleRight, Font=new Font("Segoe UI",9f), AutoEllipsis=true };
+			panel6.Controls.Add(_lblDisplayStatus);
 			_btnExitApp = new ModernButton
 			{
 				Text = Loc.T("ExitApp"),
@@ -1547,7 +1401,7 @@ namespace ArchLight
 			{
 				Location = new Point(10, 88),
 				Size = new Size(362, 22),
-				Text = "ArchLight v0.5.4  •  x64 / x86 / ARM64  •  Hafif & Güvenli",
+				Text = "ArchLight v0.5.6  •  x64 / x86 / ARM64",
 				Font = new Font("Segoe UI", 8f),
 				ForeColor = Color.FromArgb(190, 190, 205),
 				TextAlign = ContentAlignment.MiddleCenter
@@ -1779,6 +1633,8 @@ namespace ArchLight
 			{
 				_chkMinimizeTray.Text = Loc.T("MinimizeTray");
 			}
+			if(_chkAllDisplays!=null)_chkAllDisplays.Text=Loc.T("AllDisplays");
+			UpdateDisplayStatus();
 			if (_btnExitApp != null)
 			{
 				_btnExitApp.Text = Loc.T("ExitApp");
@@ -2145,17 +2001,16 @@ namespace ArchLight
 
 		private void ApplyCurrentSettingsImmediate(bool smooth = true)
 		{
-			if (_settings.IsEnabled)
+			if (!_settings.IsEnabled)
 			{
-				_targetK = _settings.Kelvin;
-				_targetB = _settings.Brightness;
+				if(_fadeTimer!=null)_fadeTimer.Stop();
+				_currentK=6500;_currentB=100;
+				_displayGamma.Set(null,_settings.AllDisplays);
+				return;
 			}
-			else
-			{
-				_targetK = 6500.0;
-				_targetB = 100.0;
-			}
-			if (smooth)
+			_targetK = _settings.Kelvin;
+			_targetB = _settings.Brightness;
+			if (smooth && !_settings.AllDisplays)
 			{
 				if (_fadeTimer != null)
 				{
@@ -2170,7 +2025,25 @@ namespace ArchLight
 			{
 				_fadeTimer.Stop();
 			}
-			GammaController.SetColorTemperatureAndBrightness((int)_currentK, (int)_currentB);
+			ApplyDisplayFilter();
+		}
+		private void ApplyDisplayFilter()
+		{
+			_displayGamma.Set(GammaController.BuildRamp((int)_currentK,(int)_currentB),_settings.AllDisplays);
+		}
+		private void UpdateDisplayStatus()
+		{
+			if(_isExiting || _lblDisplayStatus==null)return;
+			var status=_displayGamma.Status;
+			string text="";
+			if(status.RestorePending>0)text=string.Format(Loc.T("DisplayRestorePending"),status.RestorePending);
+			else if(_settings.IsEnabled)text=status.Selected==0?Loc.T("DisplayMissing"):string.Format(Loc.T("DisplayVerified"),status.Verified,status.Selected);
+			if(_lblDisplayStatus.Text!=text)_lblDisplayStatus.Text=text;
+			if(_settings.IsEnabled && _lblStatusText!=null)
+			{
+				string state=status.Verified>0 && status.Selected==status.Verified?Loc.T("StatusNight"):text;
+				if(_lblStatusText.Text!=state){_lblStatusText.Text=state;LayoutToggleStatus();}
+			}
 		}
 
 		private void SetupTrayIcon()
@@ -2253,12 +2126,18 @@ namespace ArchLight
 			base.OnFormClosing(e);
 		}
 
+		protected override void Dispose(bool disposing)
+		{
+			if(disposing)_displayGamma.Shutdown();
+			base.Dispose(disposing);
+		}
+
 		private void ExitApplication()
 		{
 			if (!_isExiting)
 			{
 				_isExiting = true;
-                if (_gammaRecoveryTimer != null) { _gammaRecoveryTimer.Stop(); _gammaRecoveryTimer.Dispose(); _gammaRecoveryTimer = null; }
+                if (_displayStatusTimer != null) { _displayStatusTimer.Stop(); _displayStatusTimer.Dispose(); _displayStatusTimer = null; }
 				try
 				{
 					UnregisterHotKey(base.Handle, 9001);
@@ -2285,7 +2164,7 @@ namespace ArchLight
 					_fadeTimer.Dispose();
 					_fadeTimer = null;
 				}
-				GammaController.RestoreDefault();
+				_displayGamma.Shutdown();
 				if (_trayIcon != null)
 				{
 					_trayIcon.Visible = false;
@@ -2397,7 +2276,7 @@ namespace ArchLight
 			{
 				Application.EnableVisualStyles();
 				Application.SetCompatibleTextRenderingDefault(false);
-				Application.Run(new MainForm());
+				using(var form=new MainForm())Application.Run(form);
 			}
 			catch (Exception ex)
 			{

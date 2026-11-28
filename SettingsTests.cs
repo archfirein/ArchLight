@@ -46,6 +46,7 @@ namespace ArchLight.Tests
                 Run("legacy partial config salvages independently valid fields", PartialConfigSalvage);
                 Run("incomplete recovery file cannot replace valid primary", IncompleteTemporaryIgnored);
                 Run("missing files return standard defaults", MissingReturnsDefaults);
+                Run("display scope survives restart and old configs default to primary", DisplayScopeRoundTrip);
                 Console.WriteLine("RESULT: " + passed + " passed, " + failed + " failed");
                 Console.WriteLine("ISOLATED FIXTURES: " + runRoot);
                 return failed == 0 ? 0 : 1;
@@ -61,6 +62,18 @@ namespace ArchLight.Tests
         {
             try { test(); passed++; Console.WriteLine("PASS: " + name); }
             catch (Exception ex) { failed++; Console.WriteLine("FAIL: " + name + " -- " + ex.Message); }
+        }
+
+        private static void DisplayScopeRoundTrip()
+        {
+            string path=Fixture("display-scope");
+            Write(path,CompleteFixture());
+            Settings settings=Settings.LoadFrom(path);
+            Assert(!settings.AllDisplays,"legacy configurations must default to the main display");
+            settings.AllDisplays=true;settings.SaveTo(path);
+            Assert(Settings.LoadFrom(path).AllDisplays,"all-display selection did not persist");
+            settings.AllDisplays=false;settings.SaveTo(path);
+            Assert(!Settings.LoadFrom(path).AllDisplays,"primary-only selection did not persist");
         }
 
         private static string Fixture(string name)
